@@ -234,7 +234,7 @@ class ClaudeCodeKernel
       final window?,
     )) {
       if (_providers.resolve(model) case (final provider, final info)
-          when provider.protocolOf(info) != ProviderProtocol.agy) {
+          when !provider.protocolOf(info).runsOnAcp) {
         _pickedWindows[model] = window;
       }
     }
@@ -753,12 +753,26 @@ class ClaudeCodeKernel
       // Through the proxy, the effort goes with the model's name; to
       // Anthropic's API, as Claude Code's own, if it is one of its.
       final direct = custom == null || !custom.$1.protocolOf(custom.$2).proxied;
-      // Antigravity's: on its CLI, which needs no environment of ours.
+      // Antigravity's: on its CLI, which needs no environment of ours; an
+      // ACP agent of the user's likewise, on its own command.
+      final onAcp = custom != null && custom.$1.protocolOf(custom.$2).runsOnAcp;
       final agy =
           custom != null &&
           custom.$1.protocolOf(custom.$2) == ProviderProtocol.agy;
+      final acpAgent = switch (custom) {
+        (final provider, final info)
+            when provider.protocolOf(info) == ProviderProtocol.acp =>
+          AcpAgentLaunch(
+            id: provider.id,
+            name: provider.name,
+            command: provider.baseUrl,
+            env: provider.env,
+          ),
+        _ => null,
+      };
       Map<String, String>? env;
-      if ((custom, model) case ((final provider, _), final model?) when !agy) {
+      if ((custom, model) case ((final provider, _), final model?)
+          when !onAcp) {
         try {
           env = {
             // The window picked, as the model's own: else the CLI holds
@@ -793,7 +807,7 @@ class ClaudeCodeKernel
           permissionMode: _cliMode = _cliApproval,
           autoModeDuringPlan: _planReviewed = _reviewsPlan,
           effort:
-              agy ||
+              onAcp ||
                   (direct && (custom == null || _cliEfforts.contains(effort)))
               ? effort
               : null,
@@ -806,6 +820,7 @@ class ClaudeCodeKernel
           // or those its roles pick (a subagent's).
           builtinCore: custom != null && _providers.builtinCoreOnly(custom.$1),
           agy: agy,
+          acpAgent: acpAgent,
           directories: [...?workspace?.folders, ...?workspace?.reaches],
           folderInstructions: workspace?.folders.isNotEmpty ?? false,
           // Long pastes are kept on this machine: only its agent reads them.
@@ -3934,7 +3949,7 @@ class ClaudeCodeKernel
   @override
   int get contextWindow => _contextReported && _launchedWindow == _autocompact
       ? _contextWindow
-      : _autocompact ?? (_onAgy ? 0 : 200000);
+      : _autocompact ?? (_onAgy || _onAcpAgent ? 0 : 200000);
 
   /// Resolves `_model` to its `[1m]` CLI value when only long-context variants
   /// exist in the catalog, avoiding a bare-ID launch that causes the CLI to
@@ -4100,7 +4115,7 @@ class ClaudeCodeKernel
     final resolved = _providers.resolve(ref);
     if (resolved == null) return null;
     final (provider, info) = resolved;
-    if (provider.protocolOf(info) == ProviderProtocol.agy && !_agyOffered) {
+    if (provider.protocolOf(info).runsOnAcp && !_agyOffered) {
       return null;
     }
     return resolved;
@@ -4111,7 +4126,7 @@ class ClaudeCodeKernel
     for (final provider in _providers.enabled) {
       if (provider.protocol == ProviderProtocol.agy && !_agyOffered) continue;
       for (final info in provider.enabledModels) {
-        if (provider.protocolOf(info) == ProviderProtocol.agy && !_agyOffered) {
+        if (provider.protocolOf(info).runsOnAcp && !_agyOffered) {
           continue;
         }
         return modelRef(provider.id, info.id);
@@ -4130,11 +4145,21 @@ class ClaudeCodeKernel
     null => false,
   };
 
+  /// Whether the model picked is an ACP agent's of the user's.
+  bool get _onAcpAgent => switch (_custom) {
+    (final provider, final info) =>
+      provider.protocolOf(info) == ProviderProtocol.acp,
+    null => false,
+  };
+
   /// The kernel endpoint id that [model] runs on.
   String _kernelIdOf(String? model) => switch (_resolveCustom(model)) {
     (final provider, final info)
         when provider.protocolOf(info) == ProviderProtocol.agy =>
       ClaudeTranslator.antigravityKernelId,
+    (final provider, final info)
+        when provider.protocolOf(info) == ProviderProtocol.acp =>
+      ClaudeTranslator.acpAgentKernelId,
     _ => ClaudeTranslator.claudeCodeKernelId,
   };
 
@@ -4234,8 +4259,7 @@ class ClaudeCodeKernel
     final sameProvider = _providerKeyOf(id) == _onProvider;
     // Its own effort and context, if it had them: not the one before's.
     final targetIsAgy = switch (target) {
-      (final provider, final info) =>
-        provider.protocolOf(info) == ProviderProtocol.agy,
+      (final provider, final info) => provider.protocolOf(info).runsOnAcp,
       null => false,
     };
     if (!targetIsAgy) {
@@ -4357,8 +4381,7 @@ class ClaudeCodeKernel
   /// Antigravity ACP, whose CLI manages its own context window and
   /// compaction), else as picked (null for the CLI's own).
   int? get _autocompact => switch (_custom) {
-    (final provider, final info)
-        when provider.protocolOf(info) == ProviderProtocol.agy =>
+    (final provider, final info) when provider.protocolOf(info).runsOnAcp =>
       null,
     (_, final info) => _windowFor(info),
     null => _window,
@@ -4470,7 +4493,7 @@ class ClaudeCodeKernel
       // Antigravity ACP manages its own context window and compaction, so it
       // offers no context size choice.
       if (_providers.resolve(model) case (final provider, final info)) {
-        if (provider.protocolOf(info) == ProviderProtocol.agy) return const [];
+        if (provider.protocolOf(info).runsOnAcp) return const [];
         return [
           for (final tokens in info.contextOptions)
             KernelOption(
@@ -4491,7 +4514,7 @@ class ClaudeCodeKernel
     },
     selected: () {
       if (_custom case (final provider, final info)) {
-        if (provider.protocolOf(info) == ProviderProtocol.agy) return null;
+        if (provider.protocolOf(info).runsOnAcp) return null;
         return '${_windowFor(info)}';
       }
       // Keeps the user's pick instead of letting a transient CLI report
@@ -4506,7 +4529,7 @@ class ClaudeCodeKernel
     selectedFor: (model) {
       if (model == this.model.selected) return contextSize.selected;
       if (_providers.resolve(model) case (final provider, final info)) {
-        if (provider.protocolOf(info) == ProviderProtocol.agy) return null;
+        if (provider.protocolOf(info).runsOnAcp) return null;
         final picked = _pickedWindows[model];
         return '${info.contextOptions.contains(picked) ? picked : info.initialContext}';
       }
@@ -4518,7 +4541,7 @@ class ClaudeCodeKernel
     },
     select: (model, id) {
       if (_providers.resolve(model) case (final provider, final info)
-          when provider.protocolOf(info) == ProviderProtocol.agy) {
+          when provider.protocolOf(info).runsOnAcp) {
         return;
       }
       final switching = model != this.model.selected;

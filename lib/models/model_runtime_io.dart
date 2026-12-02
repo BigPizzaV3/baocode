@@ -5,6 +5,8 @@ import 'dart:io';
 import 'package:bao_websearch/bao_websearch.dart';
 import 'package:path/path.dart' as p;
 
+import 'package:bao_remote/acp.dart' show CommandAcpRuntime;
+
 import '../kernel/antigravity/agy_runtime.dart';
 import '../network/network_proxy_io.dart';
 import '../platform/data_dir.dart';
@@ -104,6 +106,26 @@ Future<List<RemoteModel>> listUpstreamModels(
       ];
     } on AgyUnavailable catch (error) {
       throw UpstreamException(error.message);
+    }
+  }
+  if (provider.protocol == ProviderProtocol.acp) {
+    try {
+      final agent = CommandAcpRuntime(
+        key: provider.id,
+        name: provider.name,
+        command: provider.baseUrl,
+        environment: provider.env,
+      );
+      return [
+        for (final model in await agent.models(refresh: true))
+          RemoteModel(
+            model.id,
+            label: model.label,
+            efforts: model.efforts.isEmpty ? null : model.efforts,
+          ),
+      ];
+    } on AgyUnavailable catch (error) {
+      throw UpstreamException('$error');
     }
   }
   final urls = UpstreamUrls.models(provider);

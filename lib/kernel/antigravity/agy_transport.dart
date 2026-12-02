@@ -8,3 +8,8 @@ import 'agy_transport_stub.dart'
 /// run, fails saying so.
 Future<ClaudeCodeTransport> startAgy(ClaudeLaunch launch) =>
     platform.AgyTransport.start(launch);
+
+/// Starts a session on the ACP agent of the user's [ClaudeLaunch.acpAgent]
+/// names (its command), driven as agy is; on the web, fails saying so.
+Future<ClaudeCodeTransport> startAcpAgent(ClaudeLaunch launch) =>
+    platform.AgyTransport.startAgent(launch);

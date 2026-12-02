@@ -7352,6 +7352,20 @@ class AppLocalizationsEn extends AppLocalizations {
       'BaoCode drives the Antigravity CLI on this machine over ACP, the Agent Client Protocol: not through the local proxy.';
 
   @override
+  String get acpAgentProtocol => 'ACP Agent';
+
+  @override
+  String get acpAgentProtocolDescription =>
+      'Any agent that speaks the Agent Client Protocol on its stdio (ccdt acp, gemini --acp, claude-code-acp…), started by the command below and driven as Antigravity ACP is: its own agent runs the turns, on the models its sessions offer. Projects on this machine only.';
+
+  @override
+  String get acpAgentCommand => 'Command';
+
+  @override
+  String get acpAgentCommandHint =>
+      'Run in the project\'s folder with your login shell\'s environment (and this upstream\'s environment). Test, or Fetch models, starts it once to list its models.';
+
+  @override
   String get agyCliDescription =>
       'Google\'s own Antigravity CLI, which BaoCode installs and keeps up to date. BaoCode talks to it only over its official ACP, entirely within Google\'s ACP policy: no risk of an account ban.';
 

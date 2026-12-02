@@ -140,6 +140,7 @@ class ModelsSettingsPage extends StatefulWidget {
       ProviderProtocol.codex => 'ChatGPT (Codex)',
       ProviderProtocol.antigravity => 'Antigravity',
       ProviderProtocol.agy => 'Antigravity ACP',
+      ProviderProtocol.acp => l10n.acpAgentProtocol,
     };
   }
 
@@ -492,6 +493,10 @@ class _ModelsSettingsPageState extends State<ModelsSettingsPage> {
                       l10n.modelsAccountCount(provider.accounts.length)
                     else if (provider.protocol == ProviderProtocol.agy)
                       AgyRuntime.local.signedInAccount ?? 'ACP'
+                    else if (provider.protocol == ProviderProtocol.acp)
+                      provider.baseUrl.trim().isEmpty
+                          ? l10n.modelsProviderNoUrl
+                          : provider.baseUrl.trim()
                     else if (provider.host.isEmpty)
                       l10n.modelsProviderNoUrl
                     else
@@ -1461,8 +1466,9 @@ class _ProviderSettingsPageState extends State<ProviderSettingsPage> {
         ],
         const SizedBox(height: 16),
         _models(context),
-        // Antigravity's models are its CLI's alone: no roles to give them.
-        if (provider.protocol != ProviderProtocol.agy) ...[
+        // Antigravity's models are its CLI's alone, an ACP agent's its
+        // own: no roles to give them.
+        if (!provider.protocol.runsOnAcp) ...[
           const SizedBox(height: 16),
           SettingsFolding(
             title: l10n.modelsRoles,
@@ -1493,6 +1499,8 @@ class _ProviderSettingsPageState extends State<ProviderSettingsPage> {
           provider = provider.copyWith(name: 'ChatGPT');
         case ProviderProtocol.antigravity || ProviderProtocol.agy:
           provider = provider.copyWith(name: 'Antigravity');
+        case ProviderProtocol.acp:
+          provider = provider.copyWith(name: 'ACP Agent');
         default:
           break;
       }
@@ -1824,9 +1832,11 @@ class _ProviderSettingsPageState extends State<ProviderSettingsPage> {
     return [
       SettingsRow(
         label: l10n.modelsProtocol,
-        description: provider.protocol == ProviderProtocol.agy
-            ? l10n.agyProtocolDescription
-            : l10n.modelsProtocolDescription,
+        description: switch (provider.protocol) {
+          ProviderProtocol.agy => l10n.agyProtocolDescription,
+          ProviderProtocol.acp => l10n.acpAgentProtocolDescription,
+          _ => l10n.modelsProtocolDescription,
+        },
         trailing: SettingsDropdown(
           current: protocol,
           semanticLabel: l10n.modelsChoiceLabel(l10n.modelsProtocol, protocol),
@@ -1841,8 +1851,20 @@ class _ProviderSettingsPageState extends State<ProviderSettingsPage> {
           ],
         ),
       ),
-      if (!provider.protocol.usesAccounts &&
-          provider.protocol != ProviderProtocol.agy) ...[
+      if (provider.protocol == ProviderProtocol.acp)
+        SettingsRow(
+          label: l10n.acpAgentCommand,
+          description: l10n.acpAgentCommandHint,
+          trailing: _Field(
+            value: provider.baseUrl,
+            label: l10n.acpAgentCommand,
+            placeholder: 'ccdt acp',
+            onCommit: (command) => unawaited(
+              _save(_providerNow.copyWith(baseUrl: command.trim())),
+            ),
+          ),
+        ),
+      if (!provider.protocol.usesAccounts && !provider.protocol.runsOnAcp) ...[
         SettingsRow(
           label: l10n.modelsBaseUrl,
           description: switch (provider.protocol) {

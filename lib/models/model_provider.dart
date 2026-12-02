@@ -34,7 +34,13 @@ enum ProviderProtocol {
   /// Google's Antigravity CLI (`agy`), which BaoCode installs and drives
   /// over the Agent Client Protocol: its own agent runs the conversation's
   /// turns on its models, signed in as agy is (see AgyTransport).
-  agy('antigravity-cli');
+  agy('antigravity-cli'),
+
+  /// An ACP agent of the user's own (`ccdt acp`, `gemini --acp`…): the
+  /// command that starts it in [ModelProvider.baseUrl], spoken to over the
+  /// Agent Client Protocol as agy is; its own agent runs the turns, on the
+  /// models its sessions offer (see AcpAgentRuntime).
+  acp('acp-agent');
 
   const ProviderProtocol(this.id);
 
@@ -42,7 +48,12 @@ enum ProviderProtocol {
   final String id;
 
   /// Spoken to through the proxy ([ModelProxy]).
-  bool get proxied => this != anthropic && this != agy;
+  bool get proxied => this != anthropic && !runsOnAcp;
+
+  /// Whether its models run on an agent spoken to over ACP (agy's, or one of
+  /// the user's), not on Claude Code: no environment, proxy or context of
+  /// ours, its own agent doing the turns.
+  bool get runsOnAcp => this == agy || this == acp;
 
   /// Signed in to with accounts ([ModelProvider.accounts]), not a key and
   /// a base URL.
@@ -750,6 +761,8 @@ class ModelProvider {
       ? 'chatgpt.com'
       : protocol == ProviderProtocol.antigravity
       ? 'antigravity.google'
+      : protocol == ProviderProtocol.acp
+      ? ''
       : [baseUrl, ?endpointUrl, ?modelsUrl]
                 .map((url) => Uri.tryParse(url.trim())?.host ?? '')
                 .where((host) => host.isNotEmpty)
@@ -760,7 +773,11 @@ class ModelProvider {
   bool get connected => protocol.usesAccounts
       ? accounts.isNotEmpty
       // Antigravity's CLI: reached on this machine, signed in there.
-      : protocol == ProviderProtocol.agy || host.isNotEmpty;
+      : protocol == ProviderProtocol.agy ||
+            // An agent of the user's: started by its command.
+            (protocol == ProviderProtocol.acp
+                ? baseUrl.trim().isNotEmpty
+                : host.isNotEmpty);
 
   ProviderAccount? account(String id) =>
       accounts.where((account) => account.id == id).firstOrNull;

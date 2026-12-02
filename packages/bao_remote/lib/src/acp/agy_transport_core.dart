@@ -10,6 +10,7 @@ import 'package:path/path.dart' as p;
 
 import '../claude/claude_environment.dart';
 import '../claude/claude_unavailable.dart';
+import 'acp_agent_runtime.dart';
 import 'acp_connection.dart';
 import 'acp_to_claude.dart';
 import 'agy_context.dart';
@@ -261,6 +262,12 @@ class AgyTransportCore {
       throw ClaudeFolderGone(options.cwd);
     }
     if (await runtime.version() == null) {
+      if (runtime case final AcpAgentRuntime agent) {
+        throw ClaudeUnavailable(
+          '${agent.name} has no command',
+          detail: 'Set its command in Settings → Models → ${agent.name}.',
+        );
+      }
       throw const ClaudeUnavailable(
         'Antigravity is not installed',
         detail: 'Install it in Settings → Models → Antigravity.',
@@ -449,7 +456,7 @@ class AgyTransportCore {
         }
         _respond(id, {'cancelled': queued >= 0});
       default:
-        _refuse(id, 'Not supported on Antigravity');
+        _refuse(id, 'Not supported on $_agentName');
     }
   }
 
@@ -670,7 +677,7 @@ class AgyTransportCore {
       await _applyAcpMode();
       preCheckpoints = (await _readMainCheckpointsAsync()).length;
       if (_closed || _connection == null) {
-        throw const AcpError(AcpError.closedCode, 'Antigravity stopped');
+        throw AcpError(AcpError.closedCode, '$_agentName stopped');
       }
       final transcriptFile = _writeHandoffTranscript(session, before);
       final sessionFile = switch (_store.file) {
@@ -698,12 +705,12 @@ class AgyTransportCore {
         break;
       }
     } on AgyUnavailable catch (unavailable) {
-      error = unavailable.signIn
+      error = unavailable.signIn && !_isAgent
           ? 'Sign in to Antigravity in Settings → Models → Antigravity.'
           : '$unavailable';
     } on AcpError catch (failure) {
       error = turn.stalled
-          ? 'Antigravity stopped answering, and was restarted.'
+          ? '$_agentName stopped answering, and was restarted.'
           : failure.closed && turn.cancelled
           ? null
           : _said(failure.message, failure.data);
@@ -751,7 +758,7 @@ class AgyTransportCore {
     if (error == null && _agySession != null) {
       _synced = _store.leaf;
       _store.note({
-        'type': syncType,
+        'type': _syncType,
         'agySessionId': _agySession,
         'syncedUuid': _synced,
         'handedOff': _handedOff,
@@ -2046,11 +2053,40 @@ class AgyTransportCore {
   /// How the session is noted beside the conversation.
   static const syncType = 'antigravity-session';
 
+  /// Whether it runs an ACP agent of the user's ([AcpAgentRuntime]), not agy.
+  bool get _isAgent => _runtime is AcpAgentRuntime;
+
+  /// What it runs, as errors name it.
+  String get _agentName => switch (_runtime) {
+    final AcpAgentRuntime agent => agent.name,
+    _ => 'Antigravity',
+  };
+
+  /// How its session is noted beside the conversation: agy's as ever, an
+  /// agent's of the user's by its own key, so that a conversation moved
+  /// between them resumes neither on the other's.
+  String get _syncType => switch (_runtime) {
+    final AcpAgentRuntime agent => 'acp-agent-session:${agent.key}',
+    _ => syncType,
+  };
+
+  /// Its session's config options (`configOptions`), as last told.
+  List<Map<String, Object?>> _configOptions = const [];
+
+  /// The modes its session offers (`modes.availableModes`), by id.
+  Set<String> _availableModes = const {};
+
+  /// While a session is loaded (`session/load`): the agent replays its
+  /// conversation, which this conversation's file has already.
+  bool _replaying = false;
+
   /// The last note of agy's session in the conversation's file.
   ({String session, String? synced, int handedOff, int? used, int? size})?
   get _syncLine {
     for (final entry in _store.extras.reversed) {
-      if (entry case {'type': syncType, 'agySessionId': final String id}) {
+      if (entry
+          case {'type': final String type, 'agySessionId': final String id}
+          when type == _syncType) {
         return (
           session: id,
           synced: entry['syncedUuid'] as String?,
@@ -2186,16 +2222,39 @@ class AgyTransportCore {
         if (identical(_connection, connection)) _dropConnection();
       }),
     );
-    await connection.request('initialize', agyHello);
+    final hello = await connection.request('initialize', agyHello);
     final base = <String, Object?>{
       'cwd': options.cwd,
-      'mcpServers': await _mcpServers(),
+      // The app's own, served on this machine: to an agent of the user's
+      // only when it takes them over HTTP (it may run elsewhere, too).
+      'mcpServers': !_isAgent || acpTakesHttpMcp(hello)
+          ? await _mcpServers()
+          : const <Object?>[],
       if (options.directories.isNotEmpty)
         'additionalDirectories': options.directories,
     };
     var resumed = false;
     Map<String, Object?>? sessionInfo;
     if ((_agySession, _synced) case (final id?, final synced?)
+        when _onChain(synced) &&
+            _isAgent &&
+            !acpSessionCapability(hello, 'resume') &&
+            acpLoadsSessions(hello)) {
+      // An agent without `session/resume`: loaded, its replay let go of.
+      _replaying = true;
+      try {
+        sessionInfo = await connection.request('session/load', {
+          ...base,
+          'sessionId': id,
+        });
+        resumed = true;
+      } on AcpError catch (error) {
+        if (error.closed) rethrow;
+        // Gone: a new one, told all of it.
+      } finally {
+        _replaying = false;
+      }
+    } else if ((_agySession, _synced) case (final id?, final synced?)
         when _onChain(synced)) {
       try {
         final resumedInfo = await connection.request('session/resume', {
@@ -2216,11 +2275,12 @@ class AgyTransportCore {
     if (!resumed) {
       final started = await connection.request('session/new', {
         ...base,
-        '_meta': {
-          'antigravity': {
-            'systemPrompt': {'append': _appendedPrompt()},
+        if (!_isAgent)
+          '_meta': {
+            'antigravity': {
+              'systemPrompt': {'append': _appendedPrompt()},
+            },
           },
-        },
       });
       sessionInfo = started;
       _agySession = started['sessionId'] as String?;
@@ -2229,9 +2289,17 @@ class AgyTransportCore {
       _used = null;
       _updateCommands(started);
       if (_agySession == null) {
-        throw const AcpError(-32603, 'Antigravity started no session');
+        throw AcpError(-32603, '$_agentName started no session');
       }
     }
+    _configOptions = acpConfigOptions(sessionInfo);
+    _availableModes = {
+      if (sessionInfo?['modes'] case {
+        'availableModes': final List<Object?> modes,
+      })
+        for (final mode in modes)
+          if (mode case {'id': final String id}) id,
+    };
     _currentAcpMode =
         _acpModeFromSession(sessionInfo) ?? _currentAcpMode ?? 'default';
     _open = true;
@@ -2490,7 +2558,11 @@ class AgyTransportCore {
     final connection = _connection;
     final session = _agySession;
     if (connection == null || session == null || !_open) return;
-    final target = _acpModeFor(_mode);
+    // An agent of the user's that has Claude Code's modes (ccdt's, Claude
+    // Code's adapters) takes the mode as it is; else plan, or its default.
+    final target = _isAgent && _availableModes.contains(_mode)
+        ? _mode
+        : _acpModeFor(_mode);
     if (target == _currentAcpMode) return;
     _pendingAcpMode = target;
     try {
@@ -2527,12 +2599,26 @@ class AgyTransportCore {
     if (value == null || connection == null || session == null || !_open) {
       return;
     }
+    // An agent of the user's names its options as it likes: the one of the
+    // category (`model`, `thought_level`), and only a value it offers.
+    var configId = id;
+    if (_isAgent) {
+      final option = acpConfigOption(_configOptions, id);
+      if (option == null) return;
+      configId = '${option['id']}';
+      final values = acpOptionValues(option);
+      if (values.isNotEmpty && !values.any((v) => v.value == value)) return;
+      if (option['currentValue'] == value) return;
+    }
     try {
-      await connection.request('session/set_config_option', {
+      final result = await connection.request('session/set_config_option', {
         'sessionId': session,
-        'configId': id,
+        'configId': configId,
         'value': value,
       });
+      if (_isAgent && result['configOptions'] is List) {
+        _configOptions = acpConfigOptions(result);
+      }
     } on AcpError {
       // Not one agy has (a level the model lacks): its own stays.
     }
@@ -3114,6 +3200,14 @@ class AgyTransportCore {
       return null;
     }
     if (params['sessionId'] != _agySession) return null;
+    if (_isAgent && update['sessionUpdate'] == 'config_option_update') {
+      _configOptions = acpConfigOptions(update);
+      return null;
+    }
+    // What a loaded session replays, this conversation has.
+    if (_replaying && update['sessionUpdate'] != 'current_mode_update') {
+      return null;
+    }
     _turn?.heard = DateTime.now();
     switch (update['sessionUpdate']) {
       case 'agent_message_chunk':
@@ -3513,7 +3607,9 @@ class AgyTransportCore {
   /// [call] needs asynchronous disk I/O (transcript fallback or file read).
   Future<void>? _progress(_Call call, AcpConnection connection) {
     if (!call.told &&
-        (!call.edits || call.acp.diff != null || !call.acp.running)) {
+        (!call.edits || call.acp.diff != null || !call.acp.running) &&
+        // An agent of the user's tells a call first, its input after.
+        !(_isAgent && call.acp.input.isEmpty && call.acp.running)) {
       _tell(call);
     }
     if (call.parentToolUseId == null &&
@@ -3542,7 +3638,11 @@ class AgyTransportCore {
 
   void _tell(_Call call) {
     if (call.told) return;
-    final use = claudeToolUse(call.acp, servers: _sdkServers);
+    final use = claudeToolUse(
+      call.acp,
+      servers: _sdkServers,
+      claudeNames: _isAgent,
+    );
     final parentToolUseId = _parentToolUseIdFor(call.acp.id);
     call
       ..told = true
@@ -3978,7 +4078,7 @@ class AgyTransportCore {
     _stopAllSubagentWatches();
     _interrupt();
     _dropConnection();
-    _kernel.failAll('Antigravity stopped');
+    _kernel.failAll('$_agentName stopped');
     for (final endpoint in _endpoints) {
       unawaited(endpoint.close());
     }

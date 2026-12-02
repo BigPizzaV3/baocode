@@ -35,7 +35,7 @@ List<IdeMenuEntry> auxiliaryModelEntries(
     ),
   for (final provider in providers.enabled)
     // The Antigravity CLI is no API to ask.
-    if (provider.protocol != ProviderProtocol.agy)
+    if (!provider.protocol.runsOnAcp)
       IdeMenuAction(
         provider.name,
         checked: parseModelRef(current)?.provider == provider.id,

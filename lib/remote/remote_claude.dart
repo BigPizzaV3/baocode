@@ -50,6 +50,17 @@ String remoteClaudeNoModel(String host) =>
 /// only it runs on ([ClaudeLaunch.builtinCore]).
 Future<ClaudeCodeTransport> startClaude(ClaudeLaunch launch) async {
   final host = RemoteLocation.hostOf(launch.cwd);
+  if (launch.acpAgent case final agent?) {
+    if (host != null) {
+      throw ClaudeUnavailable(
+        '${agent.name} runs on projects of this machine only',
+        detail:
+            'Open the project on this machine, or pick another model for '
+            '${RemoteLocation.hostName(host)}.',
+      );
+    }
+    return startAcpAgent(launch);
+  }
   if (host == null) {
     if (launch.agy) return startAgy(launch);
     if (launch.builtinCore && launch.env != null) return startDartCore(launch);

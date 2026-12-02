@@ -76,10 +76,19 @@ class KernelSwitchEndpoint {
     assetPath: 'assets/provider_logos/antigravity.png',
   );
 
+  /// An ACP agent of the user's (Settings → Models → ACP Agent).
+  static final KernelSwitchEndpoint acpAgent = KernelSwitchEndpoint.custom(
+    id: 'acp-agent',
+    name: 'ACP Agent',
+    iconBuilder: (_, size, color) =>
+        Icon(Icons.hub_outlined, size: size, color: color),
+  );
+
   /// Built-in endpoints indexed by [id].
   static final Map<String, KernelSwitchEndpoint> known = {
     claudeCode.id: claudeCode,
     antigravity.id: antigravity,
+    acpAgent.id: acpAgent,
   };
 
   /// Looks up a known endpoint by [id], falling back to a neutral generic

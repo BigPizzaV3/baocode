@@ -157,9 +157,13 @@ Map<String, Object?> _todo(String content, Object? status) => {
 ({String name, Map<String, Object?> input}) claudeToolUse(
   AcpToolCall call, {
   List<String> servers = const [],
+  bool claudeNames = false,
 }) {
   final input = call.input;
   final name = call.name ?? '';
+  if (claudeNames) {
+    if (claudeNativeTool(call) case final native?) return native;
+  }
   if (name == 'invoke_subagent' || name == 'start_subagent') {
     return (
       name: 'Agent',
@@ -454,6 +458,64 @@ Map<String, Object?> _todo(String content, Object? status) => {
     name: name.isEmpty ? 'Tool' : name,
     input: {...input}..remove('toolSummary'),
   );
+}
+
+/// Claude Code's own tools, as an agent that is Claude Code (ccdt's, the
+/// Claude Code adapters) titles its calls: `Bash`, `Read: /a/b.dart`.
+const claudeCodeToolNames = {
+  'Agent',
+  'AskUserQuestion',
+  'Bash',
+  'BashOutput',
+  'Edit',
+  'ExitPlanMode',
+  'Glob',
+  'Grep',
+  'KillShell',
+  'LS',
+  'MultiEdit',
+  'NotebookEdit',
+  'Read',
+  'Skill',
+  'SlashCommand',
+  'Task',
+  'TaskOutput',
+  'TaskStop',
+  'TodoWrite',
+  'WebFetch',
+  'WebSearch',
+  'Write',
+};
+
+/// [call] as the Claude Code tool it is, when its agent is Claude Code:
+/// titled by the tool's name, its input Claude Code's own (`command`,
+/// `file_path`); null otherwise. MCP tools (`mcp__server__tool`) too.
+({String name, Map<String, Object?> input})? claudeNativeTool(
+  AcpToolCall call,
+) {
+  if (call.name != null && call.name!.isNotEmpty) return null;
+  final title = call.title?.trim() ?? '';
+  final head = RegExp(r'^[A-Za-z_][A-Za-z0-9_]*').stringMatch(title);
+  if (head == null) return null;
+  final native =
+      claudeCodeToolNames.contains(head) ||
+      (head.startsWith('mcp__') && head.split('__').length >= 3);
+  if (!native) return null;
+  final input = {...call.input}..remove('toolSummary');
+  // Its input, Claude Code's, may be the agent's own still: then as the
+  // kind says.
+  final shaped = switch (head) {
+    'Bash' => input['command'] is String,
+    'Read' || 'Write' || 'Edit' || 'MultiEdit' => input['file_path'] is String,
+    'NotebookEdit' => input['notebook_path'] is String,
+    'Grep' || 'Glob' => input['pattern'] is String,
+    'WebFetch' => input['url'] is String,
+    'WebSearch' => input['query'] is String,
+    'TodoWrite' => input['todos'] is List,
+    _ => input.isNotEmpty,
+  };
+  if (!shaped) return null;
+  return (name: head == 'Task' ? 'Agent' : head, input: input);
 }
 
 /// [call]'s result as Claude Code's: what the model reads of it, whether

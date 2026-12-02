@@ -137,6 +137,24 @@ class AgyTransport implements ClaudeCodeTransport {
     return AgyTransport._(launch, core);
   }
 
+  /// Starts a session on [ClaudeLaunch.acpAgent], an ACP agent of the
+  /// user's: its command run in the project, no brain folder of agy's.
+  static Future<ClaudeCodeTransport> startAgent(ClaudeLaunch launch) {
+    final agent = launch.acpAgent;
+    if (agent == null) {
+      return Future.error(const ClaudeUnavailable('No ACP agent picked'));
+    }
+    return start(
+      launch,
+      runtime: acp.CommandAcpRuntime(
+        key: agent.id,
+        name: agent.name,
+        command: agent.command,
+        environment: agent.env,
+      ),
+    );
+  }
+
   @override
   Stream<Map<String, Object?>> get messages => _core.messages;
 

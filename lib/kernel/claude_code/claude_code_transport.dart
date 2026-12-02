@@ -44,6 +44,23 @@ abstract final class ClaudeExit {
   };
 }
 
+/// An ACP agent of the user's, as an upstream of Settings → Models has it
+/// ([ProviderProtocol.acp]): what starts it, and more environment for it.
+class AcpAgentLaunch {
+  const AcpAgentLaunch({
+    required this.id,
+    required this.name,
+    required this.command,
+    this.env = const {},
+  });
+
+  /// The upstream's id: what keeps its sessions apart.
+  final String id;
+  final String name;
+  final String command;
+  final Map<String, String> env;
+}
+
 /// How to start Claude Code for one session.
 class ClaudeLaunch {
   const ClaudeLaunch({
@@ -60,6 +77,7 @@ class ClaudeLaunch {
     this.env,
     this.builtinCore = false,
     this.agy = false,
+    this.acpAgent,
     this.settingsPath,
     this.promptPath,
     this.directories = const [],
@@ -188,6 +206,10 @@ class ClaudeLaunch {
   /// level, [env] none.
   final bool agy;
 
+  /// The ACP agent of the user's it runs on, the session's model one of
+  /// its: [model] its id, [effort] its thinking level, [env] none.
+  final AcpAgentLaunch? acpAgent;
+
   /// A file the flag settings ([settings]) are written to, given in their
   /// place: so that a key in them is in no command line.
   final String? settingsPath;
@@ -246,6 +268,7 @@ class ClaudeLaunch {
     env: env ?? this.env,
     builtinCore: builtinCore,
     agy: agy,
+    acpAgent: acpAgent,
     settingsPath: settingsPath ?? this.settingsPath,
     promptPath: promptPath ?? this.promptPath,
     directories: directories,

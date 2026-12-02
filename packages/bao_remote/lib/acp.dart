@@ -2,6 +2,7 @@
 /// between the desktop BaoCode app and the headless `baocode-server`.
 library;
 
+export 'src/acp/acp_agent_runtime.dart';
 export 'src/acp/acp_connection.dart';
 export 'src/acp/acp_process_transport.dart';
 export 'src/acp/acp_to_claude.dart';

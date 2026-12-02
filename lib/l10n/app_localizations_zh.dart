@@ -6930,6 +6930,20 @@ class AppLocalizationsZh extends AppLocalizations {
       'BaoCode 通过 ACP（Agent Client Protocol）驱动本机的 Antigravity CLI，不经本地代理。';
 
   @override
+  String get acpAgentProtocol => 'ACP Agent（自定义）';
+
+  @override
+  String get acpAgentProtocolDescription =>
+      '任何在标准输入输出上讲 ACP（Agent Client Protocol）的 Agent（ccdt acp、gemini --acp、claude-code-acp…），用下面的命令启动，像 Antigravity ACP 一样驱动：由它自己的 Agent 跑每一轮，用它会话里提供的模型。仅限本机项目。';
+
+  @override
+  String get acpAgentCommand => '启动命令';
+
+  @override
+  String get acpAgentCommandHint =>
+      '在项目目录里用登录 shell 的环境变量（加上这个上游的环境变量）运行。点「测试」或「获取模型」会启动它一次来读取模型列表。';
+
+  @override
   String get agyCliDescription =>
       'Google 官方的 Antigravity CLI，由 BaoCode 安装并保持最新。BaoCode 只通过官方 ACP 和它通信，完全符合官方 ACP 策略，不会导致封号。';
 

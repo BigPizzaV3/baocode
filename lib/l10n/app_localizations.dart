@@ -11895,6 +11895,30 @@ abstract class AppLocalizations {
   /// **'BaoCode drives the Antigravity CLI on this machine over ACP, the Agent Client Protocol: not through the local proxy.'**
   String get agyProtocolDescription;
 
+  /// No description provided for @acpAgentProtocol.
+  ///
+  /// In en, this message translates to:
+  /// **'ACP Agent'**
+  String get acpAgentProtocol;
+
+  /// No description provided for @acpAgentProtocolDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Any agent that speaks the Agent Client Protocol on its stdio (ccdt acp, gemini --acp, claude-code-acp…), started by the command below and driven as Antigravity ACP is: its own agent runs the turns, on the models its sessions offer. Projects on this machine only.'**
+  String get acpAgentProtocolDescription;
+
+  /// No description provided for @acpAgentCommand.
+  ///
+  /// In en, this message translates to:
+  /// **'Command'**
+  String get acpAgentCommand;
+
+  /// No description provided for @acpAgentCommandHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Run in the project\'s folder with your login shell\'s environment (and this upstream\'s environment). Test, or Fetch models, starts it once to list its models.'**
+  String get acpAgentCommandHint;
+
   /// No description provided for @agyCliDescription.
   ///
   /// In en, this message translates to:

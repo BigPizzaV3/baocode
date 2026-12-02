@@ -112,7 +112,7 @@ class ModelProviders extends ChangeNotifier {
 
   /// Whether [ref] is a model of an Antigravity CLI upstream.
   bool _onAgy(String? ref) =>
-      provider(parseModelRef(ref)?.provider)?.protocol == ProviderProtocol.agy;
+      provider(parseModelRef(ref)?.provider)?.protocol.runsOnAcp ?? false;
 
   /// Qualified names the CLI can use through the local model proxy.
   /// Antigravity is only supported by BaoCode's own core; the Antigravity
@@ -120,7 +120,7 @@ class ModelProviders extends ChangeNotifier {
   List<String> get proxyModelRefs => [
     for (final provider in enabled)
       if (provider.protocol != ProviderProtocol.antigravity &&
-          provider.protocol != ProviderProtocol.agy)
+          !provider.protocol.runsOnAcp)
         for (final model in provider.enabledModels)
           if (provider.connected || provider.endpointOf(model) != null)
             modelRef(provider.id, model.id),

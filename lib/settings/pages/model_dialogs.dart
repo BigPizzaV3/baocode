@@ -702,7 +702,9 @@ class _ModelEditDialogState extends State<ModelEditDialog> {
 
   bool get _adding => widget.model == null;
 
-  bool get _isAgy => widget.provider.protocol == ProviderProtocol.agy;
+  /// Antigravity ACP's, or an ACP agent's of the user's: its agent's to
+  /// run, at no context or protocol of ours.
+  bool get _isAgy => widget.provider.protocol.runsOnAcp;
 
   /// [_protocol] as kept: none for a picture's model, or on an upstream
   /// signed in to (Codex) or Antigravity ACP, whose models all go as it does.

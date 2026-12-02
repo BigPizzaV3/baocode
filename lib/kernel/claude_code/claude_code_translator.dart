@@ -56,6 +56,9 @@ class ClaudeTranslator {
   /// Stable kernel endpoint id for Antigravity ACP (`agy acp`).
   static const antigravityKernelId = 'antigravity-acp';
 
+  /// Stable kernel endpoint id for an ACP agent of the user's.
+  static const acpAgentKernelId = 'acp-agent';
+
   /// Stable item id for the [KernelSwitchItem] shown right before [promptId].
   static String kernelSwitchItemId(String promptId) =>
       'kernel-switch:$promptId';

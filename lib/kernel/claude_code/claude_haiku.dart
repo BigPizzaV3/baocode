@@ -61,15 +61,14 @@ Future<String> askClaudeHaiku(
       ? !ChannelSetup.channelBuild && remoteCoreOf(host) != SshCore.builtin
       : providers.builtinAvailable;
   var custom = providers.resolve(model);
-  if (custom != null &&
-      custom.$1.protocolOf(custom.$2) == ProviderProtocol.agy) {
+  if (custom != null && custom.$1.protocolOf(custom.$2).runsOnAcp) {
     custom = null;
   }
   if (custom == null && !builtinAvailable) {
     for (final provider in providers.enabled) {
-      if (provider.protocol == ProviderProtocol.agy) continue;
+      if (provider.protocol.runsOnAcp) continue;
       for (final info in provider.enabledModels) {
-        if (provider.protocolOf(info) == ProviderProtocol.agy) continue;
+        if (provider.protocolOf(info).runsOnAcp) continue;
         custom = (provider, info);
         break;
       }
@@ -256,6 +255,11 @@ Future<ClaudeTimedAnswer> timeClaudeAnswer(
   final custom = ModelProviders.current.resolve(model);
   if (custom == null) throw ClaudeHaikuException('No model $model.');
   final (provider, info) = custom;
+  if (provider.protocolOf(info) == ProviderProtocol.acp) {
+    throw ClaudeHaikuException(
+      '${provider.name} is an ACP agent: test it with Test above.',
+    );
+  }
   if (provider.protocolOf(info) == ProviderProtocol.agy) {
     return platform.timeAgyAnswer(
       system,

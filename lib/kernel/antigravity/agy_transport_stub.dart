@@ -5,4 +5,9 @@ abstract final class AgyTransport {
   static Future<ClaudeCodeTransport> start(ClaudeLaunch launch) => Future.error(
     const ClaudeUnavailable('Antigravity runs on the desktop only'),
   );
+
+  static Future<ClaudeCodeTransport> startAgent(ClaudeLaunch launch) =>
+      Future.error(
+        const ClaudeUnavailable('ACP agents run on the desktop only'),
+      );
 }

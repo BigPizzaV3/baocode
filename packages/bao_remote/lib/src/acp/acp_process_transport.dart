@@ -7,6 +7,9 @@ import 'acp_connection.dart';
 /// An `agy acp` process, its stdio as an [AcpTransport].
 class AcpProcessTransport implements AcpTransport {
   AcpProcessTransport(this._process, {void Function(int code)? onExit}) {
+    // A process gone at once (a command not found) breaks the pipe it is
+    // written to: told by its exit, not as an error of no one's.
+    unawaited(_process.stdin.done.then<void>((_) {}, onError: (Object _) {}));
     _process.stdout
         .transform(const Utf8Decoder(allowMalformed: true))
         .transform(const LineSplitter())
